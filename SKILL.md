@@ -1,9 +1,11 @@
 ---
-name: bazi-daily
+name: bazi-daily-modern
 description: 面向“今日运势/今天适合做X吗/今日宜忌”类咨询的八字日运解读技能。使用场景：用户询问当日运势、某事项是否适合今天做、今日吉凶与建议时触发。技能会自动读取当前日期，查询当日对应的流年、流月、流日，并结合用户的八字四柱进行分析；若用户为首次使用且无个人四柱记忆，先引导用户提供四柱并写入长期记忆，后续复用无需重复询问。
+metadata:
+  display_name: 八字日运
 ---
 
-# Bazi Daily
+# 八字日运
 
 ## Knowledge Source Architecture (Mandatory)
 
@@ -50,8 +52,14 @@ B 完整版约 25 万字、C 约 3.3 万字，**禁止整篇读入上下文**。
 6. 根据 `today_local` 查询当日流运数据（查询方式见 `references/bazi-calendar-schema.md` 与 `references/import-command-template.md`）。
 7. 按“五步编排”完成分析并输出结论、依据和建议。
 
-默认年度数据源文件：`assets/bazi_daily_calendar_2026.sql`。
-导入脚本：`scripts/import_bazi_calendar.py`。
+默认年度数据源文件：
+- `assets/bazi_daily_calendar_2026.sql`（`2026-03-03` ~ `2026-12-31`，丙午年）
+- `assets/bazi_daily_calendar_2027.sql`（`2027-01-01` ~ `2027-12-31`，立春后丁未年）
+
+查询时按 `today_local` 落在哪一年选对应文件；跨年度日期以文件覆盖范围为准，命中不到走缺失分支。
+快速查询（无需数据库）：`python3 scripts/query_calendar.py 2027-02-04 --jieqi`，或 `--coverage` 看已覆盖范围。
+导入脚本：`scripts/import_bazi_calendar.py`（外部 xlsx → SQL）。
+年度生成脚本：`scripts/generate_bazi_calendar.py`（从天文历算直接生成某一年 SQL，与 2026 数据用同一套计算规则）。
 经典文本检索脚本：`scripts/query_classics.py`（Step2/3/4 引用经典原文前使用，见 “Classic Text Retrieval”）。
 经典文本预处理脚本：`scripts/extract_classics_text.py`（从 PDF 源重新抽取/替换经典文本，通常无需执行）。
 
@@ -131,8 +139,14 @@ B 完整版约 25 万字、C 约 3.3 万字，**禁止整篇读入上下文**。
 6. 若当天无记录，明确告知“缺少当日流运数据”，并仅给出有限建议，不伪造结果。
 7. 每次运势分析请求都必须执行一次日期计算与一次数据表查询，不得跳过。
 
-8. 当前内置日历数据为 `assets/bazi_daily_calendar_2026.sql`，从 `2026-03-03` 起覆盖至 2026 年末。年度结束或数据缺口期间，除”缺少当日流运数据”提示外，额外提示”请联系管理员更新年度日历数据”。
-9. 年度日历更新流程：准备新年度 xlsx → 运行 `scripts/import_bazi_calendar.py` 生成 SQL → 按 `references/import-command-template.md` 的数据接入方式使用（详见该文件）。新数据应至少在年度切换前 30 天就绪。
+8. 当前内置日历覆盖 `2026-03-03` ~ `2027-12-31`（2026 文件 + 2027 文件）。每年年底前需生成下一年度文件，否则该年度起始后除”缺少当日流运数据”提示外，额外提示”请联系管理员更新年度日历数据”。
+9. 年度日历更新流程（二选一）：
+   - 有官方 xlsx：准备新年度 xlsx → 运行 `scripts/import_bazi_calendar.py` 生成 SQL；
+   - 无 xlsx：运行 `scripts/generate_bazi_calendar.py --year 2028` 直接生成（按天文历算生成，与本技能现有 2026/2027 数据一致）。
+   生成后按 `references/import-command-template.md` 的数据接入方式使用。新数据应至少在年度切换前 30 天就绪。
+10. 边界日处理（按整天计算的已知限制）：流年按立春当日切换、流月按交节日切换，均为“按整天计算”。若交节时刻落在当天较晚时段（如 2027-02-04 立春 09:46、2027-12-07 大雪 16:37、2027-11-07 立冬 23:38），当天交节前仍属上一年/上一月，分析这类日期时必须在输出中提示“当天交节时刻前后年柱/月柱不同”，不得把整天当成单一柱。2027 年立春、各月交节日期与时刻见 `references/bazi-calendar-schema.md` 的“年度边界表”。
+11. 用户主动指定其他日期（如“下周三适合签约吗”“2027 年 3 月哪天适合出差”）时，同样用该日期查表（`scripts/query_calendar.py <日期>`），查询方式与当日一致；日期超出已覆盖范围时提示数据缺口，不得推断。
+12. 年度背景速查：2026 年丙午（2026-02-04 立春起）、2027 年丁未（2027-02-04 立春起）、2028 年戊申（需先生成数据文件）。
 
 数据表字段约定见 [references/bazi-calendar-schema.md](references/bazi-calendar-schema.md)。
 数据文件导入规范见 [references/bazi-calendar-schema.md](references/bazi-calendar-schema.md) 中的 “Data Source File” 与 “Import Mapping”。
@@ -238,3 +252,6 @@ B 完整版约 25 万字、C 约 3.3 万字，**禁止整篇读入上下文**。
 7. 构造“结构与调候结论不一致”案例，期望：输出中明确展示 `B->C->A` 取舍链路。
 8. 检查回答文本，期望：关键结论至少各含一个 `[B-结构]/[C-调候]/[A-原理]` 标签。
 9. 构造需引用经典原文的分析（如判正官格、查某月调候），期望：先调用 `scripts/query_classics.py` 定位（`--section-only`）并只精读相关章节，引用带出处（书+卷章+行号）；不得整篇读入 B/C 大文件。
+10. 查询 `2027-02-04`，期望：命中 `bazi_daily_calendar_2027.sql`，得到丁未年壬寅月甲寅日，并因当日交立春（09:46）提示“交节前仍属丙午年辛丑月”。
+11. 查询 `2027-12-31`，期望：得到丁未年壬子月甲申日，不误用 2026 文件。
+12. 查询 `2028-01-01`，期望：报“缺少当日流运数据”，并提示生成 2028 年度文件；不得拿 2027 年末数据顶替。

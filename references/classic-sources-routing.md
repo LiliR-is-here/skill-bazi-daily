@@ -1,6 +1,6 @@
 # Classic Sources Routing
 
-本文件定义 `bazi-daily` 在三本经典之间的职责边界，确保“结构、调候、原理”分层清晰，不混库使用。
+本文件定义 `bazi-daily-modern` 在三本经典之间的职责边界，确保“结构、调候、原理”分层清晰，不混库使用。
 
 ## Source Registry
 
